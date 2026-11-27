@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dev-dist/
+build/
+coverage/
+.DS_Store
+*.log
+.env*
+.aistudio/
+bun.lock
+ironlog-training-tracker-nov-25-2026-3-06-39-pm/
