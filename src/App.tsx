@@ -24,7 +24,7 @@ import { RestTimerDock } from './components/RestTimerDock';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { PWAUpdatePrompt } from './components/PWAUpdatePrompt';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { playTimerChime } from './utils/sound';
+import { startTimerAlarm, stopTimerAlarm, unlockTimerAudio } from './utils/sound';
 
 type ActiveTab = 'logger' | 'history' | 'library' | 'backup';
 
@@ -109,7 +109,6 @@ export default function App() {
         if (prev <= 1) {
           setTimerRunning(false);
           setTimerFinished(true);
-          playTimerChime();
           return 0;
         }
         return prev - 1;
@@ -119,7 +118,20 @@ export default function App() {
     return () => clearInterval(interval);
   }, [timerRunning]);
 
+  useEffect(() => {
+    if (!timerFinished) {
+      stopTimerAlarm();
+      return;
+    }
+    startTimerAlarm();
+    return () => {
+      stopTimerAlarm();
+    };
+  }, [timerFinished]);
+
   const handleStartTimer = useCallback((pauseMinutes: number, exerciseName: string) => {
+    unlockTimerAudio();
+    stopTimerAlarm();
     const secs = Math.max(10, Math.round(pauseMinutes * 60));
     setTimerTotalSeconds(secs);
     setTimerRemainingSeconds(secs);
@@ -129,11 +141,53 @@ export default function App() {
   }, []);
 
   const handleStopTimer = useCallback(() => {
+    stopTimerAlarm();
     setTimerRunning(false);
     setTimerFinished(false);
     setTimerTotalSeconds(0);
     setTimerRemainingSeconds(0);
   }, []);
+
+  const handleAdjustTimerSeconds = useCallback(
+    (delta: number, fallbackMinutes?: number, exerciseName?: string) => {
+      unlockTimerAudio();
+      stopTimerAlarm();
+      setTimerFinished(false);
+      if (timerTotalSeconds === 0) {
+        const secs = Math.max(
+          10,
+          Math.round((fallbackMinutes ?? 2.5) * 60) + delta
+        );
+        setTimerTotalSeconds(secs);
+        setTimerRemainingSeconds(secs);
+        setTimerExerciseName(exerciseName || 'Rest Interval');
+        return;
+      }
+      const nextRem = Math.max(5, timerRemainingSeconds + delta);
+      setTimerRemainingSeconds(nextRem);
+      setTimerTotalSeconds((prev) => Math.max(prev, nextRem));
+    },
+    [timerTotalSeconds, timerRemainingSeconds]
+  );
+
+  const handleResetTimer = useCallback(
+    (fallbackMinutes?: number, exerciseName?: string) => {
+      unlockTimerAudio();
+      stopTimerAlarm();
+      const secs =
+        timerTotalSeconds > 0
+          ? timerTotalSeconds
+          : Math.max(10, Math.round((fallbackMinutes ?? 2.5) * 60));
+      setTimerFinished(false);
+      setTimerTotalSeconds(secs);
+      setTimerRemainingSeconds(secs);
+      if (exerciseName && !timerExerciseName) {
+        setTimerExerciseName(exerciseName);
+      }
+      setTimerRunning(true);
+    },
+    [timerTotalSeconds, timerExerciseName]
+  );
 
   const handleLogExercise = (
     entry: Omit<WorkoutLogEntry, 'id' | 'timestamp' | 'dateKey'>,
@@ -354,6 +408,8 @@ export default function App() {
                 timerExerciseName={timerExerciseName}
                 onStartTimer={handleStartTimer}
                 onToggleTimerPause={() => setTimerRunning((r) => !r)}
+                onAdjustTimerSeconds={handleAdjustTimerSeconds}
+                onResetTimer={handleResetTimer}
                 onStopTimer={handleStopTimer}
                 onNavigateTab={setActiveTab}
               />
@@ -407,16 +463,8 @@ export default function App() {
           exerciseName={timerExerciseName}
           isFinished={timerFinished}
           onTogglePause={() => setTimerRunning((r) => !r)}
-          onAdjustSeconds={(delta) => {
-            setTimerFinished(false);
-            setTimerRemainingSeconds((prev) => Math.max(0, prev + delta));
-            setTimerTotalSeconds((prev) => Math.max(prev, timerRemainingSeconds + delta));
-          }}
-          onReset={() => {
-            setTimerFinished(false);
-            setTimerRemainingSeconds(timerTotalSeconds);
-            setTimerRunning(true);
-          }}
+          onAdjustSeconds={(delta) => handleAdjustTimerSeconds(delta)}
+          onReset={() => handleResetTimer()}
           onStartPreset={(mins, label) => handleStartTimer(mins, label || 'Custom Rest')}
           onDismiss={handleStopTimer}
         />

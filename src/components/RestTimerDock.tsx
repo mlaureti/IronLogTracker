@@ -141,46 +141,49 @@ export const RestTimerDock: React.FC<RestTimerDockProps> = ({
             )}
 
             {isFinished && (
-              <button
-                type="button"
-                onClick={() => {
-                  playTimerChime();
-                  onReset();
-                }}
-                className="min-h-[44px] px-3.5 rounded-xl bg-slate-950 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-800 transition whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Restart</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onReset}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-slate-950 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-800 transition whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Restart</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onDismiss}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                  <span>Stop Alarm</span>
+                </button>
+              </>
             )}
 
-            <button
-              type="button"
-              onClick={onReset}
-              className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition cursor-pointer ${
-                isFinished
-                  ? 'hover:bg-black/10 text-slate-950'
-                  : 'border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-              title="Reset Timer"
-              aria-label="Reset Timer"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
+            {!isFinished && (
+              <>
+                <button
+                  type="button"
+                  onClick={onReset}
+                  className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center transition cursor-pointer"
+                  title="Reset Timer"
+                  aria-label="Reset Timer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
 
-            <button
-              type="button"
-              onClick={onDismiss}
-              className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition cursor-pointer ${
-                isFinished
-                  ? 'hover:bg-black/10 text-slate-950'
-                  : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400'
-              }`}
-              title="Dismiss Timer"
-              aria-label="Dismiss Timer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+                <button
+                  type="button"
+                  onClick={onDismiss}
+                  className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center transition cursor-pointer"
+                  title="Dismiss Timer"
+                  aria-label="Dismiss Timer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </div>
         </div>
 

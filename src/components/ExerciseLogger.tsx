@@ -11,12 +11,15 @@ import {
   Play,
   Pause,
   Square,
+  RotateCcw,
+  Volume2,
   ListChecks,
   History,
   Trash2,
 } from 'lucide-react';
 import { ExerciseTemplate, WorkoutLogEntry } from '../types/training';
 import { parseRepetitionsToSets } from '../data/defaultData';
+import { playTimerChime, unlockTimerAudio } from '../utils/sound';
 
 type AppTab = 'logger' | 'history' | 'library' | 'backup';
 
@@ -38,6 +41,12 @@ interface ExerciseLoggerProps {
   timerExerciseName: string;
   onStartTimer: (pauseMinutes: number, exerciseName: string) => void;
   onToggleTimerPause: () => void;
+  onAdjustTimerSeconds: (
+    delta: number,
+    fallbackMinutes?: number,
+    exerciseName?: string
+  ) => void;
+  onResetTimer: (fallbackMinutes?: number, exerciseName?: string) => void;
   onStopTimer: () => void;
   onNavigateTab: (tab: AppTab) => void;
 }
@@ -78,6 +87,8 @@ export const ExerciseLogger: React.FC<ExerciseLoggerProps> = ({
   timerFinished,
   onStartTimer,
   onToggleTimerPause,
+  onAdjustTimerSeconds,
+  onResetTimer,
   onStopTimer,
   onNavigateTab,
 }) => {
@@ -569,51 +580,31 @@ export const ExerciseLogger: React.FC<ExerciseLoggerProps> = ({
           )}
         </div>
 
-        {/* Last Session Summary Strip */}
-        <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="min-w-0">
-            <span className="text-slate-500 dark:text-slate-400">
-              {previousLogForExercise ? `Last (${previousLogForExercise.dateKey.slice(5)}): ` : 'Target: '}
-            </span>
-            <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-              {lastSets.join(', ')}
-            </span>
-            <span className="text-slate-500 dark:text-slate-400 ml-1 font-mono">
-              ({lastTotal})
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-slate-500 dark:text-slate-400">Today:</span>
-            <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
-              {todayTotal}
-            </span>
-            {todaySets.length > 0 && (
-              <span
-                className={`px-2 py-0.5 rounded-md border font-mono font-semibold tabular-nums ${deltaBadgeStyle}`}
-                title="Difference vs matched sets from last session"
-              >
-                {formatDelta(matchedDelta)}
-              </span>
-            )}
-          </div>
-        </div>
-
         {/* Aligned Last vs Today Pill Box */}
         <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-2.5 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="w-11 text-slate-500 dark:text-slate-400 shrink-0 font-medium">
-              Last
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {lastSets.map((val, idx) => (
-                <span
-                  key={idx}
-                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-mono text-slate-600 dark:text-slate-300 tabular-nums"
-                >
-                  S{idx + 1}: {val}
-                </span>
-              ))}
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2 min-w-0">
+              <span className="w-11 pt-1 text-slate-500 dark:text-slate-400 shrink-0 font-medium">
+                Last
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {lastSets.map((val, idx) => (
+                  <span
+                    key={idx}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-mono text-slate-600 dark:text-slate-300 tabular-nums"
+                  >
+                    S{idx + 1}: {val}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div
+              className="shrink-0 pt-1 font-mono tabular-nums text-slate-500 dark:text-slate-400"
+              title={previousLogForExercise ? `Last logged on ${previousLogForExercise.dateKey}` : 'Target total reps'}
+            >
+              Last:{' '}
+              <strong className="text-slate-900 dark:text-white">{lastTotal}</strong>
             </div>
           </div>
 
@@ -654,18 +645,32 @@ export const ExerciseLogger: React.FC<ExerciseLoggerProps> = ({
               </div>
             </div>
 
-            {todaySets.length > 0 && (
-              <button
-                type="button"
-                onClick={handleUndoLastSet}
-                className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1 shrink-0 cursor-pointer"
-                title="Undo last logged set"
-                aria-label="Undo last logged set"
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Undo</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+              <div className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                Today:{' '}
+                <strong className="text-slate-900 dark:text-white">{todayTotal}</strong>
+              </div>
+
+              {todaySets.length > 0 && (
+                <>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md border font-mono font-semibold tabular-nums ${deltaBadgeStyle}`}
+                    title="Difference vs matched sets from last session"
+                  >
+                    {formatDelta(matchedDelta)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleUndoLastSet}
+                    className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 cursor-pointer"
+                    title="Undo last logged set"
+                    aria-label="Undo last logged set"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
@@ -754,51 +759,98 @@ export const ExerciseLogger: React.FC<ExerciseLoggerProps> = ({
               : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60'
           }`}
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                {timerFinished ? 'Rest complete - ready for next set' : `Rest Timer (${pauseMinutes}m)`}
+              <div
+                className={`text-xs font-medium ${
+                  timerFinished
+                    ? 'text-amber-800 dark:text-amber-300 font-semibold'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {timerFinished
+                  ? 'Rest Complete - Ready for next set!'
+                  : `Rest Timer (${
+                      timerTotalSeconds > 0
+                        ? (timerTotalSeconds / 60).toFixed(1).replace(/\.0$/, '')
+                        : pauseMinutes
+                    }m)`}
               </div>
               <div className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
                 {formatSeconds(displayTimerSeconds)}
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {timerRunning ? (
-                <button
-                  type="button"
-                  onClick={onToggleTimerPause}
-                  className="min-h-[44px] px-4 rounded-xl border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Pause className="w-3.5 h-3.5" />
-                  <span>Pause</span>
-                </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {timerFinished ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onResetTimer(pauseMinutes, selectedExercise.name)}
+                    className="min-h-[44px] px-3.5 rounded-xl bg-slate-950 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-800 transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Restart</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onStopTimer}
+                    className="min-h-[44px] px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    <span>Stop Alarm</span>
+                  </button>
+                </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (hasActiveTimer && !timerFinished && timerRemainingSeconds > 0) {
-                      onToggleTimerPause();
-                    } else {
-                      onStartTimer(pauseMinutes, selectedExercise.name);
-                    }
-                  }}
-                  className="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Start</span>
-                </button>
-              )}
+                <>
+                  {timerRunning ? (
+                    <button
+                      type="button"
+                      onClick={onToggleTimerPause}
+                      className="min-h-[44px] px-3.5 rounded-xl border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Pause className="w-3.5 h-3.5" />
+                      <span>Pause</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (hasActiveTimer && timerRemainingSeconds > 0) {
+                          unlockTimerAudio();
+                          onToggleTimerPause();
+                        } else {
+                          onStartTimer(pauseMinutes, selectedExercise.name);
+                        }
+                      }}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Start</span>
+                    </button>
+                  )}
 
-              <button
-                type="button"
-                onClick={onStopTimer}
-                className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 cursor-pointer"
-              >
-                <Square className="w-3 h-3" />
-                <span>Stop</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => onResetTimer(pauseMinutes, selectedExercise.name)}
+                    aria-label="Reset timer"
+                    title="Reset Timer"
+                    className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onStopTimer}
+                    aria-label="Stop timer"
+                    title="Stop Timer"
+                    className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -809,6 +861,69 @@ export const ExerciseLogger: React.FC<ExerciseLoggerProps> = ({
               }`}
               style={{ width: `${timerFinished ? 100 : timerProgressPct}%` }}
             />
+          </div>
+
+          {/* Quick Adjustments, Presets & Test Beep */}
+          <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-1.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1">
+              {!timerFinished && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAdjustTimerSeconds(-15, pauseMinutes, selectedExercise.name)
+                    }
+                    className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                    title="Subtract 15 seconds"
+                  >
+                    -15s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAdjustTimerSeconds(15, pauseMinutes, selectedExercise.name)
+                    }
+                    className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                    title="Add 15 seconds"
+                  >
+                    +15s
+                  </button>
+                </>
+              )}
+
+              {[1, 1.5, 2, 2.5, 3].map((mins) => {
+                const activeSecs =
+                  timerTotalSeconds > 0 ? timerTotalSeconds : defaultRestSeconds;
+                const isSelected = Math.abs(activeSecs - mins * 60) < 1;
+                return (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => onStartTimer(mins, selectedExercise.name)}
+                    className={`min-h-[40px] px-2.5 rounded-lg font-mono text-xs font-medium transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-slate-900 text-white dark:bg-emerald-500 dark:text-slate-950 font-semibold'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {mins}m
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                unlockTimerAudio();
+                playTimerChime();
+              }}
+              className="min-h-[40px] px-2.5 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 cursor-pointer shrink-0"
+              title="Test completion sound"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>Test Beep</span>
+            </button>
           </div>
         </div>
       </section>
