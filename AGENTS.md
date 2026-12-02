@@ -86,6 +86,7 @@ src/
 
 * **Strict ASCII Hygiene:** Use only standard 7-bit printable ASCII characters in source code, config files, and Markdown documentation (avoid Unicode box-drawing characters, em-dashes, smart quotes, and special symbols) to prevent IDE Unicode warnings.
 * **Conventional Commits:** Prefix commit messages with `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, or `chore:`.
+* **Branch & PR Workflow:** **NEVER** commit or push directly to `main`; always create a feature branch (e.g., `feat/...` or `fix/...`) and submit changes via a Pull Request.
 * **Strict `.gitignore`:** Never commit `.env*`, `node_modules/`, `dist/`, or local editor cache files.
 * **Documentation:** Keep `README.md` up to date with local dev, build, test, and deployment instructions.
 
@@ -106,4 +107,5 @@ src/
   2. Unit tests (Vitest) pass, including tests for Zod validation, malformed JSON rejection, and schema migrations.
   3. The production build succeeds and runs offline via the Service Worker.
   4. A full **Export -> Clear IndexedDB -> Import** round-trip preserves all data without loss.
+* **Local Preview Server:** Always ensure `npm run dev` is running in the background after making changes so the user can review the app locally at `http://localhost:3000/`.
 * **Skills, Subagents, and Hooks:** Follow the precedence rules, pipelines, and isolated review workflow in `.agents/README.md`, `.agents/skills/`, and `.agents/agents/`.

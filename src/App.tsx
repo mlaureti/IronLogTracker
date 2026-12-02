@@ -15,6 +15,7 @@ import {
   WorkoutLogEntry,
 } from './types/training';
 import { useTrainingStore } from './hooks/useTrainingStore';
+import { useRestTimer } from './hooks/useRestTimer';
 import { exportDatabaseToEnvelope } from './lib/backup';
 import { ExerciseLogger } from './components/ExerciseLogger';
 import { HistoryProgressionView } from './components/HistoryProgressionView';
@@ -24,7 +25,6 @@ import { RestTimerDock } from './components/RestTimerDock';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { PWAUpdatePrompt } from './components/PWAUpdatePrompt';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { startTimerAlarm, stopTimerAlarm, unlockTimerAudio } from './utils/sound';
 
 type ActiveTab = 'logger' | 'history' | 'library' | 'backup';
 
@@ -83,12 +83,8 @@ export default function App() {
     }
   }, [isReady, exercises, selectedExerciseId]);
 
-  // Built-in Rest Countdown Timer State
-  const [timerTotalSeconds, setTimerTotalSeconds] = useState<number>(0);
-  const [timerRemainingSeconds, setTimerRemainingSeconds] = useState<number>(0);
-  const [timerRunning, setTimerRunning] = useState<boolean>(false);
-  const [timerFinished, setTimerFinished] = useState<boolean>(false);
-  const [timerExerciseName, setTimerExerciseName] = useState<string>('');
+  // Wall-clock rest timer with screen wake lock while resting
+  const timer = useRestTimer();
 
   // Toast feedback state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -100,94 +96,6 @@ export default function App() {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3000);
   }, []);
-
-  // Countdown interval
-  useEffect(() => {
-    if (!timerRunning) return;
-    const interval = setInterval(() => {
-      setTimerRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          setTimerFinished(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [timerRunning]);
-
-  useEffect(() => {
-    if (!timerFinished) {
-      stopTimerAlarm();
-      return;
-    }
-    startTimerAlarm();
-    return () => {
-      stopTimerAlarm();
-    };
-  }, [timerFinished]);
-
-  const handleStartTimer = useCallback((pauseMinutes: number, exerciseName: string) => {
-    unlockTimerAudio();
-    stopTimerAlarm();
-    const secs = Math.max(10, Math.round(pauseMinutes * 60));
-    setTimerTotalSeconds(secs);
-    setTimerRemainingSeconds(secs);
-    setTimerExerciseName(exerciseName);
-    setTimerFinished(false);
-    setTimerRunning(true);
-  }, []);
-
-  const handleStopTimer = useCallback(() => {
-    stopTimerAlarm();
-    setTimerRunning(false);
-    setTimerFinished(false);
-    setTimerTotalSeconds(0);
-    setTimerRemainingSeconds(0);
-  }, []);
-
-  const handleAdjustTimerSeconds = useCallback(
-    (delta: number, fallbackMinutes?: number, exerciseName?: string) => {
-      unlockTimerAudio();
-      stopTimerAlarm();
-      setTimerFinished(false);
-      if (timerTotalSeconds === 0) {
-        const secs = Math.max(
-          10,
-          Math.round((fallbackMinutes ?? 2.5) * 60) + delta
-        );
-        setTimerTotalSeconds(secs);
-        setTimerRemainingSeconds(secs);
-        setTimerExerciseName(exerciseName || 'Rest Interval');
-        return;
-      }
-      const nextRem = Math.max(5, timerRemainingSeconds + delta);
-      setTimerRemainingSeconds(nextRem);
-      setTimerTotalSeconds((prev) => Math.max(prev, nextRem));
-    },
-    [timerTotalSeconds, timerRemainingSeconds]
-  );
-
-  const handleResetTimer = useCallback(
-    (fallbackMinutes?: number, exerciseName?: string) => {
-      unlockTimerAudio();
-      stopTimerAlarm();
-      const secs =
-        timerTotalSeconds > 0
-          ? timerTotalSeconds
-          : Math.max(10, Math.round((fallbackMinutes ?? 2.5) * 60));
-      setTimerFinished(false);
-      setTimerTotalSeconds(secs);
-      setTimerRemainingSeconds(secs);
-      if (exerciseName && !timerExerciseName) {
-        setTimerExerciseName(exerciseName);
-      }
-      setTimerRunning(true);
-    },
-    [timerTotalSeconds, timerExerciseName]
-  );
 
   const handleLogExercise = (
     entry: Omit<WorkoutLogEntry, 'id' | 'timestamp' | 'dateKey'>,
@@ -205,7 +113,7 @@ export default function App() {
     triggerToast(`Logged ${entry.exerciseName} (${entry.repetitions})`);
 
     if (autoStartTimer && entry.pauseMinutes > 0) {
-      handleStartTimer(entry.pauseMinutes, entry.exerciseName);
+      timer.start(entry.pauseMinutes, entry.exerciseName);
     }
   };
 
@@ -401,16 +309,16 @@ export default function App() {
                 onLogExercise={handleLogExercise}
                 onUpdateLog={handleUpdateLog}
                 onDeleteLog={handleDeleteLog}
-                timerRemainingSeconds={timerRemainingSeconds}
-                timerTotalSeconds={timerTotalSeconds}
-                timerRunning={timerRunning}
-                timerFinished={timerFinished}
-                timerExerciseName={timerExerciseName}
-                onStartTimer={handleStartTimer}
-                onToggleTimerPause={() => setTimerRunning((r) => !r)}
-                onAdjustTimerSeconds={handleAdjustTimerSeconds}
-                onResetTimer={handleResetTimer}
-                onStopTimer={handleStopTimer}
+                timerRemainingSeconds={timer.remainingSeconds}
+                timerTotalSeconds={timer.totalSeconds}
+                timerRunning={timer.isRunning}
+                timerFinished={timer.isFinished}
+                timerExerciseName={timer.exerciseName}
+                onStartTimer={timer.start}
+                onToggleTimerPause={timer.togglePause}
+                onAdjustTimerSeconds={timer.adjustSeconds}
+                onResetTimer={timer.reset}
+                onStopTimer={timer.stop}
                 onNavigateTab={setActiveTab}
               />
             )}
@@ -425,7 +333,7 @@ export default function App() {
                   setActiveTab('logger');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                onStartTimer={handleStartTimer}
+                onStartTimer={timer.start}
               />
             )}
 
@@ -457,16 +365,16 @@ export default function App() {
       {/* Built-in Rest Countdown Dock (shown on non-logger tabs so logger keeps one inline timer) */}
       {activeTab !== 'logger' && (
         <RestTimerDock
-          remainingSeconds={timerRemainingSeconds}
-          totalSeconds={timerTotalSeconds}
-          isRunning={timerRunning}
-          exerciseName={timerExerciseName}
-          isFinished={timerFinished}
-          onTogglePause={() => setTimerRunning((r) => !r)}
-          onAdjustSeconds={(delta) => handleAdjustTimerSeconds(delta)}
-          onReset={() => handleResetTimer()}
-          onStartPreset={(mins, label) => handleStartTimer(mins, label || 'Custom Rest')}
-          onDismiss={handleStopTimer}
+          remainingSeconds={timer.remainingSeconds}
+          totalSeconds={timer.totalSeconds}
+          isRunning={timer.isRunning}
+          exerciseName={timer.exerciseName}
+          isFinished={timer.isFinished}
+          onTogglePause={timer.togglePause}
+          onAdjustSeconds={(delta) => timer.adjustSeconds(delta)}
+          onReset={() => timer.reset()}
+          onStartPreset={(mins, label) => timer.start(mins, label || 'Custom Rest')}
+          onDismiss={timer.stop}
         />
       )}
 
